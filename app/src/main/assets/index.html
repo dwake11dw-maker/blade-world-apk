@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Blade Worldbuilder</title>
+  <style>
+    :root {
+      --bg: #121317;
+      --panel: #1b1d24;
+      --text: #eef0f5;
+      --muted: #9aa0b2;
+      --accent: #e09f3e;
+      --border: #2d313d;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
+    h1 { margin: 0 0 4px; font-size: 1.35rem; }
+    p.sub { margin: 0 0 14px; color: var(--muted); font-size: 0.9rem; }
+    .tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 12px; }
+    .tab {
+      background: var(--panel); border: 1px solid var(--border); color: var(--muted);
+      padding: 8px 12px; border-radius: 8px; font-weight: 600; white-space: nowrap;
+    }
+    .tab.active { background: var(--accent); color: #121317; border-color: var(--accent); }
+    .card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 10px; padding: 14px; margin-bottom: 12px;
+    }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
+    input, textarea, select {
+      width: 100%; background: var(--bg); color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 10px;
+    }
+    textarea { min-height: 90px; resize: vertical; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    button {
+      background: var(--accent); color: #121317; border: none;
+      padding: 10px 14px; border-radius: 8px; font-weight: 700;
+    }
+    button.secondary { background: var(--panel); color: var(--text); border: 1px solid var(--border); }
+    .entry { border-top: 1px solid var(--border); padding-top: 10px; margin-top: 10px; }
+    .entry-title { font-weight: 700; }
+    .entry-meta { color: var(--accent); font-size: 0.8rem; margin-bottom: 4px; }
+    .small-btn { padding: 6px 10px; font-size: 0.8rem; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <h1>Blade Worldbuilder</h1>
+  <p class="sub">Offline TTRPG world spine, entities, and session prep (saved locally).</p>
+
+  <div class="tabs" id="tabs"></div>
+
+  <div class="card" id="spine-panel">
+    <label for="world-name">World Name</label>
+    <input id="world-name" placeholder="e.g., The Shattered Reach" />
+    <label for="world-premise">Core Premise & Tone</label>
+    <textarea id="world-premise" placeholder="What is the central tension, magic/tech baseline, and mood?"></textarea>
+    <label for="world-hook">Session 1 Hook</label>
+    <textarea id="world-hook" placeholder="Where do the players start and what pulls them in?"></textarea>
+    <button onclick="saveSpine()">Save World Spine</button>
+  </div>
+
+  <div class="card" id="entry-panel" style="display:none;">
+    <label for="entry-title">Name / Title</label>
+    <input id="entry-title" placeholder="Name..." />
+    <label for="entry-tag">Role / Region / Status</label>
+    <input id="entry-tag" placeholder="e.g., Harbor Guild, Neutral, Rumored" />
+    <label for="entry-notes">Notes & Secrets</label>
+    <textarea id="entry-notes" placeholder="Goals, hooks, encumbrance/travel notes..."></textarea>
+    <button onclick="addEntry()">Add Entry</button>
+    <div id="entry-list"></div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <button class="secondary" onclick="exportJson()">Copy JSON Backup</button>
+      <button class="secondary" onclick="toggleImport()">Import JSON</button>
+    </div>
+    <div id="import-box" style="display:none; margin-top:10px;">
+      <textarea id="import-text" placeholder="Paste exported JSON here..."></textarea>
+      <button onclick="importJson()">Apply Backup</button>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "blade_worldbuilder_v1";
+    const CATEGORIES = ["Spine", "NPCs", "Factions", "Locations", "Sessions"];
+    let activeTab = "Spine";
+
+    const defaultData = () => ({
+      spine: { name: "", premise: "", hook: "" },
+      NPCs: [], Factions: [], Locations: [], Sessions: []
+    });
+
+    function loadData() {
+      try {
+        return { ...defaultData(), ...JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") };
+      } catch { return defaultData(); }
+    }
+
+    function saveData(data) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    }
+
+    function renderTabs() {
+      const el = document.getElementById("tabs");
+      el.innerHTML = "";
+      CATEGORIES.forEach(cat => {
+        const btn = document.createElement("button");
+        btn.className = "tab" + (cat === activeTab ? " active" : "");
+        btn.textContent = cat;
+        btn.onclick = () => { activeTab = cat; render(); };
+        el.appendChild(btn);
+      });
+    }
+
+    function saveSpine() {
+      const data = loadData();
+      data.spine = {
+        name: document.getElementById("world-name").value.trim(),
+        premise: document.getElementById("world-premise").value.trim(),
+        hook: document.getElementById("world-hook").value.trim()
+      };
+      saveData(data);
+      alert("World spine saved.");
+    }
+
+    function addEntry() {
+      const title = document.getElementById("entry-title").value.trim();
+      if (!title) return;
+      const data = loadData();
+      data[activeTab].unshift({
+        id: Date.now(),
+        title,
+        tag: document.getElementById("entry-tag").value.trim(),
+        notes: document.getElementById("entry-notes").value.trim()
+      });
+      saveData(data);
+      document.getElementById("entry-title").value = "";
+      document.getElementById("entry-tag").value = "";
+      document.getElementById("entry-notes").value = "";
+      renderEntries();
+    }
+
+    function deleteEntry(id) {
+      const data = loadData();
+      data[activeTab] = data[activeTab].filter(item => item.id !== id);
+      saveData(data);
+      renderEntries();
+    }
+
+    function renderEntries() {
+      const data = loadData();
+      const list = document.getElementById("entry-list");
+      const items = data[activeTab] || [];
+      if (!items.length) {
+        list.innerHTML = '<p class="sub" style="margin-top:12px;">No entries yet.</p>';
+        return;
+      }
+      list.innerHTML = items.map(item => `
+        <div class="entry">
+          <div class="entry-title">${escapeHtml(item.title)}</div>
+          ${item.tag ? `<div class="entry-meta">${escapeHtml(item.tag)}</div>` : ""}
+          <div>${escapeHtml(item.notes).replace(/\n/g, "<br>")}</div>
+          <button class="secondary small-btn" onclick="deleteEntry(${item.id})">Delete</button>
+        </div>
+      `).join("");
+    }
+
+    function escapeHtml(str) {
+      return (str || "").replace(/[&<>"']/g, m => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+
+    function exportJson() {
+      const raw = localStorage.getItem(STORAGE_KEY) || JSON.stringify(defaultData());
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(raw).then(() => alert("JSON backup copied to clipboard."));
+      } else {
+        prompt("Copy your backup JSON:", raw);
+      }
+    }
+
+    function toggleImport() {
+      const box = document.getElementById("import-box");
+      box.style.display = box.style.display === "none" ? "block" : "none";
+    }
+
+    function importJson() {
+      try {
+        const parsed = JSON.parse(document.getElementById("import-text").value);
+        saveData({ ...defaultData(), ...parsed });
+        render();
+        alert("Backup imported.");
+      } catch {
+        alert("Invalid JSON.");
+      }
+    }
+
+    function render() {
+      renderTabs();
+      const data = loadData();
+      const isSpine = activeTab === "Spine";
+      document.getElementById("spine-panel").style.display = isSpine ? "block" : "none";
+      document.getElementById("entry-panel").style.display = isSpine ? "none" : "block";
+      document.getElementById("world-name").value = data.spine.name || "";
+      document.getElementById("world-premise").value = data.spine.premise || "";
+      document.getElementById("world-hook").value = data.spine.hook || "";
+      if (!isSpine) renderEntries();
+    }
+
+    render();
+  </script>
+</body>
+</html>
